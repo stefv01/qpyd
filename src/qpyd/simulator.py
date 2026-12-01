@@ -317,8 +317,8 @@ class DirectSimulator(SimulatorBase):
             self.sector_bounds.append(self.sector_bounds[-1] + len(levels))
 
         self.N_states = len(E0_list)
-        self.E0 = jnp.array(E0_list, dtype=float)
-        self.Ne = jnp.array(Ne_list, dtype=float)
+        self.E0 = jnp.array(E0_list, dtype=self.p.dtype)
+        self.Ne = jnp.array(Ne_list, dtype=self.p.dtype)
         self.labels = labels_list 
         
         self.E_mat = jnp.tile(self.E0[:, None], (1, self.N_states))
@@ -347,8 +347,8 @@ class DirectSimulator(SimulatorBase):
         """
         N = self.N_states
         
-        rate_L_seq = np.zeros((N, N), dtype=float)
-        rate_R_seq = np.zeros((N, N), dtype=float)
+        rate_L_seq = np.zeros((N, N), dtype=self.p.dtype)
+        rate_R_seq = np.zeros((N, N), dtype=self.p.dtype)
 
         bounds = self.sector_bounds
         for s in range(len(bounds) - 2): 
@@ -382,7 +382,7 @@ class DirectSimulator(SimulatorBase):
             base_rate_rel = self.p.gamma_rel
         else:
             # If a global scalar is provided, manually build the intra-sector block mask
-            base_rate_rel = np.zeros((N, N), dtype=float)
+            base_rate_rel = np.zeros((N, N), dtype=self.p.dtype)
             for s in range(len(bounds) - 1):
                 start, end = bounds[s], bounds[s+1]
                 base_rate_rel[start:end, start:end] = float(self.p.gamma_rel)
@@ -454,9 +454,9 @@ class DerivedSimulator(SimulatorBase):
             self.sector_bounds.append(self.sector_bounds[-1] + len(E_sector))
 
         self.N_states = len(E0_list)
-        self.E0 = jnp.array(E0_list, dtype=float)
-        self.Ne = jnp.array(Ne_list, dtype=float)
-        self.S = jnp.array(S_list, dtype=float)
+        self.E0 = jnp.array(E0_list, dtype=self.p.dtype)
+        self.Ne = jnp.array(Ne_list, dtype=self.p.dtype)
+        self.S = jnp.array(S_list, dtype=self.p.dtype)
         
         self.E_mat = jnp.tile(self.E0[:, None], (1, self.N_states))
         self.S_mat = jnp.tile(self.S[:, None], (1, self.N_states))
@@ -487,9 +487,9 @@ class DerivedSimulator(SimulatorBase):
         """
         num_levels = self.p.num_levels
         N = self.N_states
-        rate_L_seq = np.zeros((N, N), dtype=float)
-        rate_R_seq = np.zeros((N, N), dtype=float)
-        rate_rel = np.zeros((N, N), dtype=float)
+        rate_L_seq = np.zeros((N, N), dtype=self.p.dtype)
+        rate_R_seq = np.zeros((N, N), dtype=self.p.dtype)
+        rate_rel = np.zeros((N, N), dtype=self.p.dtype)
 
         bounds = self.sector_bounds
         charge_sectors = sorted(self.p.states_dict.keys())
@@ -524,7 +524,7 @@ class DerivedSimulator(SimulatorBase):
                 basis_Np1 = self.p.subspace_data[np1_val]['basis']
                 evecs_Np1 = self.p.subspace_data[np1_val]['evecs']
                 
-                M_2 = np.zeros((2 * num_levels, len(basis_Np1), len(basis_N)), dtype=float)
+                M_2 = np.zeros((2 * num_levels, len(basis_Np1), len(basis_N)), dtype=self.p.dtype)
                 
                 for idx in range(2 * num_levels):
                     C_fock = self.p._op_to_matrix(basis_N, basis_Np1, ('c', idx))
@@ -556,7 +556,7 @@ class DerivedSimulator(SimulatorBase):
                     M_val = M_rel[a, b] 
                     
                     if M_val != 0.0:
-                        scatter_fock = np.zeros((dim, dim), dtype=float)
+                        scatter_fock = np.zeros((dim, dim), dtype=self.p.dtype)
                         
                         # Apply c^\dagger_a c_b (destroys b, then creates a)
                         ops = [('d', b), ('c', a)]

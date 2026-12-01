@@ -163,8 +163,7 @@ class Plotter:
                         origin='lower', aspect='auto', cmap=cmap)
                         
         self._add_labels(ax, cbar_title, title, axes_units)
-        plt.show()
-
+        
         if save_format is not None:
             if save_name is None:
                 clean_title = title.replace(" ", "_").replace("/", "-").replace("$", "").replace("\\", "")
@@ -173,6 +172,8 @@ class Plotter:
             unique_filename = self._get_unique_filename(filename)
             plt.savefig(unique_filename, format=save_format)
             print(f"Saved figure to {unique_filename}")
+            
+        plt.show()
 
     def plot_map(
         self, 

@@ -89,7 +89,10 @@ class BaseParameters:
         self.gammas = gammas
         self.gamma_rel = gamma_rel
         self.setup = setup
-        self.dtype = dtype
+        
+        if jnp.dtype(dtype) == jnp.float64:
+            jax.config.update("jax_enable_x64", True)
+        self.dtype = jnp.dtype(dtype)
         
         # Grab the default accelerator.
         self.device = jax.devices()[0]
@@ -199,13 +202,13 @@ class BaseParameters:
         self.Vb_flat = jnp.array(Vb_flat_np, dtype=self.dtype)
         V_ground_tensor = jnp.full_like(self.Vb_flat, self.V_ground)
 
-        if self.setup == "symmetric":
+        if setup == "symmetric":
             self.VL_flat = V_ground_tensor + 0.5 * self.Vb_flat
             self.VR_flat = V_ground_tensor - 0.5 * self.Vb_flat
-        elif self.setup == "ground_L":
+        elif setup == "ground_L":
             self.VL_flat = V_ground_tensor
             self.VR_flat = V_ground_tensor - self.Vb_flat
-        elif self.setup == "ground_R":
+        elif setup == "ground_R":
             self.VL_flat = V_ground_tensor + self.Vb_flat
             self.VR_flat = V_ground_tensor
 

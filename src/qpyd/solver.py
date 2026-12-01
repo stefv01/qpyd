@@ -109,7 +109,7 @@ def solve_chunk(
         # Solve square matrix (sum of probabilities = 1)
         N = rate_total.shape[0]
         rate_total_square = rate_total.at[-1, :].set(1.0)
-        b = jnp.zeros(N).at[-1].set(1.0)
+        b = jnp.zeros(N, dtype=rate_total.dtype).at[-1].set(1.0)
         P = jnp.linalg.solve(rate_total_square, b)
 
         curr = 0.0
