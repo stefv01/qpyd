@@ -42,7 +42,7 @@ $$\hat{H} _\mathrm{QD} = \sum _{m} E _m | m \rangle \ \langle m |$$
 
 The term $\hat{H} _\mathrm{QD}$ represents the isolated Quantum Dot. Instead of single-particle orbitals, this is written in the eigenbasis of $\hat{H} _\mathrm{QD}$, where $m$ indexes the many-body state and $E _m$ is its corresponding eigenenergy. The external electrostatic environment is explicitly included here by shifting the total energy of the state proportionally to its electron number $N _m$, such that $E _m = E _m^0 - N _m e V _\mathrm{ext}$.
 
-These states are also eigenstates of a set of operators that commute with the Hamiltonian. In the weak-coupling regime, where the QD is sufficiently isolated from the leads so the wavefunctions from each part do not significantly overlap and cause broadened states, the many-body states have almost conserved and well-defined quantities, such as charge number $N$, total spin $S$, and spin projection $M$. The set of eigenvalues of these operator sets represents the many-body index, i.e., $m \equiv \lbrace N, S, M, \ldots \rbrace$.
+These states are also eigenstates of a set of operators that commute with the Hamiltonian. In the weak-coupling regime, where the QD is sufficiently isolated from the leads so the wavefunctions from each part do not significantly overlap and cause broadened states, the many-body states have almost conserved and well-defined quantities, such as charge number $N$, total spin $S$, and spin projection $M_S$. The set of eigenvalues of these operator sets represents the many-body index, i.e., $m \equiv \lbrace N, S, M_S, \ldots \rbrace$.
 
 When dealing with microscopic descriptions of QD systems, the fundamental energy scales arise from quantum confinement effects and various internal interactions, such as electron-lattice and electron-electron interactions. Quantum confinement gives rise to quantized momenta. Depending on the confinement geometry and topological properties of the system, these define a set of quantization indices, represented collectively by an index $\nu$. These give rise to specific QD orbitals characterized by wavefunctions $\phi _\nu (\mathbf{r})$ and single-particle energies $\epsilon _\nu$. We refer to these as single-particle orbitals and energies because they represent the available states an individual electron can occupy, prior to considering electronic correlations between different orbitals. The electronic configurations of an $N$-electron QD can be described in second-quantization form by the Fock states $\vert{} n _{\nu _1}, n _{\nu _2}, \ldots \rangle$, where $\sum _\nu n _\nu = N$, establishing the basis of the single-particle picture.
 
@@ -102,7 +102,7 @@ $$\gamma _{\alpha, m \rightarrow n} = \frac{1}{\hbar} \sum _{\nu} \gamma _{\alph
 
 As tunneling through both leads contributes to transport, the total rates are simply given by $\gamma _{m \rightarrow n} = \sum _\alpha \gamma _{\alpha, m \rightarrow n}$.
 
-In both cases, the coupling of the orbital level $\nu$ to the (assumed non-magnetic) lead $\alpha$ is evaluated in the wide-band limit:
+In both cases, the coupling of the orbital level $\nu$ to the (assumed non-magnetic) lead $\alpha$ is:
 
 $$\gamma _{\alpha, \nu} = 2 \pi \rho _\alpha (\epsilon _F) \vert{}t _{\alpha, k _F, \nu}\vert{}^2$$
 
@@ -112,7 +112,7 @@ The term $g _{m n} (\nu)$ involves the squared transition matrix elements repres
 
 $$g _{m n} (\nu) = \sum _\sigma \left\vert{} \langle n \vert{} \hat{d} _{\nu \sigma}^\dagger \vert{} m \rangle \right\vert{}^2$$
 
-When a degenerate state is in the bias window, the total transition rate is the summation of the rates for each individual state. The *degeneracy weights* $g _{m \lbrace n \rbrace}$ encode all the information about the degeneracy of the final state. The following table summarizes these weights for standard spin multiplets:
+When a degenerate state is in the bias window, the total transition rate is the summation of the rates for each individual state. The most common form of degeneracy we take into account is spin degeneracy, given by $d = 2S + 1$ at zero magnetic field. The *degeneracy weights* $g _{m \lbrace n \rbrace} \equiv \sum_{n \in \{ n \}} g_{mn}$ encode all the information about the degeneracy of the final state. Here $\{ n \}$ denotes a collection of degenerate states forming a multiplet. The following table summarizes these weights for standard spin multiplets:
 
 | Initial Multiplet (Spin $S _m$) | Final Multiplet (Spin $S _n$) | Degeneracy Weight $g _{m \lbrace n \rbrace}$ |
 | --- | --- | --- |
@@ -127,21 +127,37 @@ When a degenerate state is in the bias window, the total transition rate is the 
 
 ### Relaxation/Excitation Processes
 
-When the QD is coupled to external degrees of freedom (e.g. phonons on the substrate), this can induce transitions preserving the electron number ($N _m = N _n$). 
+When the QD is coupled to external degrees of freedom (e.g. phonons on the substrate), this can induce transitions preserving the electron number ($N _m = N _n$).
 
 **Hamiltonian Model (`DerivedParameters`):**
 In the exact diagonalization framework, the electron-phonon transition amplitude between an initial many-body state $|m\rangle$ and final state $|n\rangle$ is evaluated by coherently summing single-particle scattering events across all composite spin-orbital indices $a$ and $b$ [[3]](#ref3):
 
-$$T_{mn} = \sum_{a, b} M_{ab} \langle n | \hat{c}^\dagger_a \hat{c}_b | m \rangle$$
+$$T_{mn} = \sum_{a, b} \mathcal{M}_{ab} \langle n | \hat{c}^\dagger_a \hat{c}_b | m \rangle$$
 
-where $M_{ab}$ represents the electron-phonon transition matrix element (`M_rel`). Because phonons couple to the overall charge density, the transition amplitudes of indistinguishable pathways interfere. The bare transition probability is given by:
+where $\mathcal{M}_{ab}$ represents the electron-phonon transition matrix element (`M_rel`). Because phonons couple to the overall charge density, the transition amplitudes of indistinguishable pathways interfere. The bare transition probability is given by:
 
-$$\gamma_{mn} = |T_{mn}|^2 = \left| \sum_{a, b} M_{ab} \langle n | \hat{c}^\dagger_a \hat{c}_b | m \rangle \right|^2$$
+$$\gamma_{mn} = |T_{mn}|^2 = \left| \sum_{a, b} \mathcal{M}_{ab} \langle n | \hat{c}^\dagger_a \hat{c}_b | m \rangle \right|^2$$
 
-This coherent summation allows the model to phenomenologically capture spin-relaxation when $M_{ab}$ is populated with off-diagonal spin-flip terms.
+This coherent summation allows the model to phenomenologically capture spin-relaxation when $\mathcal{M}_{ab}$ is populated with off-diagonal spin-flip terms.
 
 **Phenomenological Model (`DirectParameters`):**
-In the direct macroscopic model, the evaluation of overlapping many-body wavefunctions is bypassed entirely. Instead, the bare transition probability $\gamma_{mn}$ is provided directly by the user as a macroscopic input rate (`gamma_rel`) governing the transitions between explicit states.
+In the direct macroscopic model, the evaluation of overlapping many-body wavefunctions is bypassed entirely. Instead, the bare transition rate $\gamma_{mn}$ is provided directly by the user as a macroscopic input (`gamma_rel`) governing transitions between coarse-grained multiplets.
+
+Similar to SET processes, intra-sector transitions between multiplets of different spin degeneracy ($\Delta S \neq 0$, e.g. via spin-orbit or hyperfine coupling) must also be weighted by a degeneracy factor $g_{m \{n\}}$ to preserve local detailed balance:
+
+$$\frac{g_{m \{n\}}}{g_{n \{m\}}} = \frac{2S_n + 1}{2S_m + 1}$$
+
+Using the convention $g_{m \{n\}} = d_n / \min(d_m, d_n)$, the relaxation degeneracy weights for standard spin multiplets are:
+
+| Initial Multiplet (Spin $S_m$) | Final Multiplet (Spin $S_n$) | Degeneracy Weight $g_{m \{n\}}$ |
+| --- | --- | --- |
+| Any Multiplet | Same Spin ($\Delta S = 0$) | $1$ |
+| Singlet #1 or #2 ($S_m = 0$) | Triplet ($S_n = 1$) | $3$ |
+| Triplet ($S_m = 1$) | Singlet #1 or #2 ($S_n = 0$) | $1$ |
+| Doublet ($S_m = 1/2$) | Quartet ($S_n = 3/2$) | $2$ |
+| Quartet ($S_m = 3/2$) | Doublet ($S_n = 1/2$) | $1$ |
+
+Both Singlet #1 (`CS`) and Singlet #2 (`OS`) have $S = 0$ ($d = 1$), so they share identical relaxation weights. If strictly spin-conserving relaxation ($\Delta S = 0$) is desired, the $\Delta S \neq 0$ entries in `gamma_rel` can be set to zero.
 
 **Thermal Weighting:**
 Regardless of whether $\gamma_{mn}$ is derived from exact diagonalization calculations or provided as a phenomenological parameter, the final transition rates must satisfy detailed balance with the thermodynamic environment. The rates to lower-energy or higher-energy states via the emission or absorption of a phonon, respectively, are given by:

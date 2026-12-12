@@ -331,75 +331,81 @@ class DirectSimulator(SimulatorBase):
         """
         Constructs the sequential tunneling and relaxation rate matrices.
 
-        Iterates over adjacent charge sectors to compute the transition rate 
-        amplitudes from state `i` to state `j` based on Fermi's golden rule. 
-        Integrates explicit transition matrix elements derived via spin-dependent 
-        weighting rules if `spin_labels` is enabled or sets all allowed transition 
-        matrix elements equal to 1 if `spin_labels` is disabled. Each matrix element
-        is multiplied by the associated tunnel couplings to the leads.
-        
-        Finally, it integrates the pre-parsed block-diagonal relaxation matrix 
-        and applies the thermodynamic Bose-Einstein distribution for intra-sector transitions.
+        Iterates over adjacent charge sectors to compute sequential tunneling
+        rate amplitudes from state `i` to state `j`, and over each individual
+        charge sector to compute intra-sector relaxation amplitudes. Applies
+        spin-dependent degeneracy weights when `spin_labels` is enabled (or 1.0
+        otherwise), then weights the relaxation matrix by the thermodynamic
+        Bose-Einstein distribution.
 
         Returns
         -------
         None
         """
         N = self.N_states
-        
+
         rate_L_seq = np.zeros((N, N), dtype=self.p.dtype)
         rate_R_seq = np.zeros((N, N), dtype=self.p.dtype)
+        rate_rel = np.zeros((N, N), dtype=self.p.dtype)
 
         bounds = self.sector_bounds
-        for s in range(len(bounds) - 2): 
-            n_start, n_end = bounds[s], bounds[s+1]       
-            np1_start, np1_end = bounds[s+1], bounds[s+2] 
-            
-            for i in range(n_start, n_end):        
-                for j in range(np1_start, np1_end): 
+
+        # Sequential tunneling rates (adjacent charge sectors: N <-> N+1)
+        for s in range(len(bounds) - 2):
+            n_start, n_end = bounds[s], bounds[s + 1]
+            np1_start, np1_end = bounds[s + 1], bounds[s + 2]
+
+            for i in range(n_start, n_end):
+                for j in range(np1_start, np1_end):
                     if self.p.spin_labels:
                         i_label, j_label = self.labels[i], self.labels[j]
                         trans_key_fwd = f"{i_label}_to_{j_label}"
                         trans_key_rev = f"{j_label}_to_{i_label}"
-                        
-                        g_in = self.p.g_deg.get(trans_key_fwd, 1.0)
-                        g_out = self.p.g_deg.get(trans_key_rev, 1.0)
+
+                        g_in = self.p.g_deg_seq.get(trans_key_fwd, 1.0)
+                        g_out = self.p.g_deg_seq.get(trans_key_rev, 1.0)
                     else:
                         g_in, g_out = 1.0, 1.0
-                        
-                    # Extract the pre-mapped exact transition element
-                    gamma_L = self.p.base_gL[j, i]
-                    gamma_R = self.p.base_gR[j, i]
+
+                    gamma_L = self.p.base_gamma_L[j, i]
+                    gamma_R = self.p.base_gamma_R[j, i]
 
                     rate_L_seq[j, i] = g_in * gamma_L
                     rate_R_seq[j, i] = g_in * gamma_R
                     rate_L_seq[i, j] = g_out * gamma_L
                     rate_R_seq[i, j] = g_out * gamma_R
 
-        # Relaxation rate calculation
-        if isinstance(self.p.gamma_rel, np.ndarray):
-            # Uses the zero-padded N x N array pre-built in DirectParameters
-            base_rate_rel = self.p.gamma_rel
-        else:
-            # If a global scalar is provided, manually build the intra-sector block mask
-            base_rate_rel = np.zeros((N, N), dtype=self.p.dtype)
-            for s in range(len(bounds) - 1):
-                start, end = bounds[s], bounds[s+1]
-                base_rate_rel[start:end, start:end] = float(self.p.gamma_rel)
-            
-        # Convert to JAX arrays
-        base_rate_rel = jnp.array(base_rate_rel)
-        dE_abs = jnp.abs(self.dE)
-        
-        # Calculate Bose distribution using imported function
-        n_b = bose(dE_abs, self.p.kB_T)
-        
-        # Apply thermodynamic weighting (Bose distribution) and zero the diagonal
-        rate_rel = base_rate_rel.at[jnp.diag_indices_from(base_rate_rel)].set(0.0)
-        self.rate_rel = jnp.tril(rate_rel, -1) * n_b + jnp.triu(rate_rel, 1) * (1.0 + n_b)
+        # Intra-sector relaxation rates (all charge sectors: N <-> N)
+        for s in range(len(bounds) - 1):
+            n_start, n_end = bounds[s], bounds[s + 1]
 
-        self.rate_L_seq = jnp.array(rate_L_seq)
-        self.rate_R_seq = jnp.array(rate_R_seq)
+            for i in range(n_start, n_end):
+                for j in range(i + 1, n_end):
+                    if self.p.spin_labels:
+                        i_label, j_label = self.labels[i], self.labels[j]
+                        trans_key_fwd = f"{i_label}_to_{j_label}"
+                        trans_key_rev = f"{j_label}_to_{i_label}"
+
+                        g_fwd = self.p.g_deg_rel.get(trans_key_fwd, 1.0)
+                        g_rev = self.p.g_deg_rel.get(trans_key_rev, 1.0)
+                    else:
+                        g_fwd, g_rev = 1.0, 1.0
+
+                    gamma_rel_fwd = self.p.base_gamma_rel[j, i]
+                    gamma_rel_rev = self.p.base_gamma_rel[i, j]
+
+                    rate_rel[j, i] = g_fwd * gamma_rel_fwd
+                    rate_rel[i, j] = g_rev * gamma_rel_rev
+
+        # Convert to JAX arrays and apply Bose-Einstein weighting to relaxation
+        rate_rel = jnp.array(rate_rel, dtype=self.p.dtype)
+        dE_abs = jnp.abs(self.dE)
+        n_b = bose(dE_abs, self.p.kB_T)
+
+        # Lower triangle (j > i): upward excitation; upper triangle (i < j): downward relaxation
+        self.rate_rel = jnp.tril(rate_rel, -1) * n_b + jnp.triu(rate_rel, 1) * (1.0 + n_b)
+        self.rate_L_seq = jnp.array(rate_L_seq, dtype=self.p.dtype)
+        self.rate_R_seq = jnp.array(rate_R_seq, dtype=self.p.dtype)
 
 
 class DerivedSimulator(SimulatorBase):

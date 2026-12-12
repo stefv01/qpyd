@@ -325,7 +325,7 @@ class DirectParameters(BaseParameters):
     Notes
     -----
     - Available spin configurations are: Closed-Shell Singlet (two electrons in the same orbital),
-      Open-Shell Singlet (two electrons in different orbitals), Doublet, Triplet, and Quadruplet.
+      Open-Shell Singlet (two electrons in different orbitals), Doublet, Triplet, and Quartet.
     - The accepted spin labels are: 'CS', 'OS', 'D', 'T', 'Q', and can be programmatically 
       accessed via the `spin_config` attribute.
 
@@ -371,8 +371,8 @@ class DirectParameters(BaseParameters):
             Direct electrostatic couplings [a_L, a_R, a_G].
         gammas : list of float or list of list 
             Effective tunneling couplings to leads [Γ_L, Γ_R]. Can be a state-independent 
-            global scalar list [gL, gR], or a list of transition blocks paralleling charge sector transitions 
-            (length = len(charge_numbers) - 1). Each entry is [gL_val, gR_val], where values 
+            global scalar list [gamma_L, gamma_R], or a list of transition blocks paralleling charge sector transitions 
+            (length = len(charge_numbers) - 1). Each entry is [gamma_L_val, gamma_R_val], where values 
             can be scalars or explicit M_{N+1} x M_{N} arrays mapping specific transitions.
         gamma_rel : float or list of (float or list of list of float or np.ndarray), optional
             Relaxation rate for same-charge states. Can be a global scalar or a list 
@@ -404,26 +404,38 @@ class DirectParameters(BaseParameters):
         self.states_dict = self._parse_energies(charge_numbers, energies)
         
         # Parse tunneling and relaxation rates into global transition matrices
-        self.base_gL, self.base_gR = self._parse_gammas(gammas)
-        self.gamma_rel = self._parse_gamma_rel(gamma_rel)
+        self.base_gamma_L, self.base_gamma_R = self._parse_gammas(gammas)
+        self.base_gamma_rel = self._parse_gamma_rel(gamma_rel)
 
         # Pre-saved sequence of supported macroscopic spin configurations
         self.spin_config = ['CS', 'OS', 'D', 'T', 'Q']
 
         # Pre-calculated degeneracy weights derived from Clebsch-Gordan squared sums
-        self.g_deg = {
+        
+        # Sequential tunneling: Different-charge states
+        self.g_deg_seq = {
             'CS_to_D': 2.0,       # Closed-shell Singlet -> Doublet
             'D_to_CS': 1.0,       # Doublet -> Closed-shell Singlet
             'D_to_T': 1.5,        # Doublet -> Triplet
             'T_to_D': 1.0,        # Triplet -> Doublet
             'D_to_OS': 0.5,       # Doublet -> Open-shell Singlet
             'OS_to_D': 1.0,       # Open-shell Singlet -> Doublet
-            'CS_to_Q': 0.0,       # Closed-shell Singlet -> Quadruplet
-            'Q_to_CS': 0.0,       # Quadruplet -> Closed-shell Singlet
-            'T_to_Q': 4.0 / 3.0,  # Triplet -> Quadruplet
-            'Q_to_T': 1.0,        # Quadruplet -> Triplet
-            'OS_to_Q': 0.0,       # Open-shell Singlet -> Quadruplet
-            'Q_to_OS': 0.0        # Quadruplet -> Open-shell Singlet    
+            'CS_to_Q': 0.0,       # Closed-shell Singlet -> Quartet
+            'Q_to_CS': 0.0,       # Quartet -> Closed-shell Singlet
+            'T_to_Q': 4.0 / 3.0,  # Triplet -> Quartet
+            'Q_to_T': 1.0,        # Quartet -> Triplet
+            'OS_to_Q': 0.0,       # Open-shell Singlet -> Quartet
+            'Q_to_OS': 0.0        # Quartet -> Open-shell Singlet    
+        }
+        
+        # Relaxation: Same-charge states
+        self.g_deg_rel = {
+            'CS_to_OS': 1.0,      # Closed-shell Singlet -> Open-shell Singlet
+            'OS_to_CS': 1.0,      # Open-shell Singlet -> Closed-shell Singlet
+            'CS_to_T': 3.0,       # Closed-shell Singlet -> Triplet
+            'T_to_CS': 1.0,       # Triplet -> Closed-shell Singlet
+            'D_to_Q': 4.0,        # Doublet -> Quartet
+            'Q_to_D': 1.0,        # Quartet -> Doublet
         }
 
         self._validate_inputs()
@@ -536,8 +548,8 @@ class DirectParameters(BaseParameters):
         Parameters
         ----------
         gammas : list
-            Global [gL, gR] list, or a transition-specific list of length 
-            `len(charge_numbers) - 1`. Each entry defines [gL_val, gR_val] for a given 
+            Global [gamma_L, gamma_R] list, or a transition-specific list of length 
+            `len(charge_numbers) - 1`. Each entry defines [gamma_L_val, gamma_R_val] for a given 
             charge sector jump. Values can be scalars or strict M_{N+1} x M_{N} matrices.
 
         Returns
@@ -547,14 +559,14 @@ class DirectParameters(BaseParameters):
             sequential tunneling transitions. Off-diagonal non-sequential blocks are zeroed.
         """
         N_total = sum(len(levels) for levels in self.states_dict.values())
-        base_gL = np.zeros((N_total, N_total), dtype=float)
-        base_gR = np.zeros((N_total, N_total), dtype=float)
+        base_gamma_L = np.zeros((N_total, N_total), dtype=float)
+        base_gamma_R = np.zeros((N_total, N_total), dtype=float)
         
         num_transitions = max(0, len(self.charge_numbers) - 1)
         
         # Scenario 1: A global [gamma_L, gamma_R] list
         if isinstance(gammas, list) and len(gammas) == 2 and all(isinstance(g, (int, float)) for g in gammas):
-            gL_global, gR_global = float(gammas[0]), float(gammas[1])
+            gamma_L_global, gamma_R_global = float(gammas[0]), float(gammas[1])
             idx_low = 0
             for s in range(num_transitions):
                 n_curr = self.charge_numbers[s]
@@ -563,8 +575,8 @@ class DirectParameters(BaseParameters):
                 m_next = len(self.states_dict[n_next])
                 idx_high = idx_low + m_curr
                 
-                base_gL[idx_high:idx_high+m_next, idx_low:idx_low+m_curr] = gL_global
-                base_gR[idx_high:idx_high+m_next, idx_low:idx_low+m_curr] = gR_global
+                base_gamma_L[idx_high:idx_high+m_next, idx_low:idx_low+m_curr] = gamma_L_global
+                base_gamma_R[idx_high:idx_high+m_next, idx_low:idx_low+m_curr] = gamma_R_global
                 
                 idx_low += m_curr
                 
@@ -575,8 +587,8 @@ class DirectParameters(BaseParameters):
                                  f"(one less than charge_numbers).")
                 
             idx_low = 0
-            for s, g_pair in enumerate(gammas):
-                if not isinstance(g_pair, (list, tuple)) or len(g_pair) != 2:
+            for s, gamma_pair in enumerate(gammas):
+                if not isinstance(gamma_pair, (list, tuple)) or len(gamma_pair) != 2:
                     raise ValueError("Each transition entry in gammas must contain exactly two elements [gL, gR].")
                 
                 n_curr = self.charge_numbers[s]
@@ -585,88 +597,104 @@ class DirectParameters(BaseParameters):
                 m_next = len(self.states_dict[n_next])
                 idx_high = idx_low + m_curr
                 
-                gL_val, gR_val = g_pair
+                gamma_L_val, gamma_R_val = gamma_pair
                 
                 # Format Left Lead Matrix
-                if isinstance(gL_val, (int, float)):
-                    block_L = np.full((m_next, m_curr), float(gL_val))
+                if isinstance(gamma_L_val, (int, float)):
+                    block_L = np.full((m_next, m_curr), float(gamma_L_val))
                 else:
-                    block_L = np.array(gL_val, dtype=float)
+                    block_L = np.array(gamma_L_val, dtype=float)
                     if block_L.shape != (m_next, m_curr):
                         raise ValueError(f"gamma_L matrix for transition N={n_curr} -> N={n_next} "
                                          f"must be of shape ({m_next}, {m_curr}).")
                 
                 # Format Right Lead Matrix
-                if isinstance(gR_val, (int, float)):
-                    block_R = np.full((m_next, m_curr), float(gR_val))
+                if isinstance(gamma_R_val, (int, float)):
+                    block_R = np.full((m_next, m_curr), float(gamma_R_val))
                 else:
-                    block_R = np.array(gR_val, dtype=float)
+                    block_R = np.array(gamma_R_val, dtype=float)
                     if block_R.shape != (m_next, m_curr):
                         raise ValueError(f"gamma_R matrix for transition N={n_curr} -> N={n_next} "
                                          f"must be of shape ({m_next}, {m_curr}).")
                                          
-                base_gL[idx_high:idx_high+m_next, idx_low:idx_low+m_curr] = block_L
-                base_gR[idx_high:idx_high+m_next, idx_low:idx_low+m_curr] = block_R
+                base_gamma_L[idx_high:idx_high+m_next, idx_low:idx_low+m_curr] = block_L
+                base_gamma_R[idx_high:idx_high+m_next, idx_low:idx_low+m_curr] = block_R
                 
                 idx_low += m_curr
         else:
             raise ValueError("gammas must be a global list of two floats, or a nested list mapping specific charge transitions.")
             
-        return base_gL, base_gR
+        return base_gamma_L, base_gamma_R
 
-    def _parse_gamma_rel(self, gamma_rel: float | list[float | list[list[float]] | np.ndarray]) -> float | np.ndarray:
+    def _parse_gamma_rel(
+        self,
+        gamma_rel: float | list[float | list[list[float]] | np.ndarray]
+    ) -> np.ndarray:
         """
-        Parses relaxation rates into a global N x N block-diagonal matrix.
+        Parses relaxation rates into a global N_tot x N_tot block-diagonal matrix.
 
         Parameters
         ----------
-        gamma_rel : float or list of (float or list of list of float or np.ndarray)
-            Global scalar, or a list perfectly paralleling `charge_numbers`. 
-            List entries can be sector-specific scalars or M x M arrays 
-            (where M is the number of states in that sector).
+        gamma_rel : float or list
+            Global relaxation scalar, or a sector-specific list of length
+            `len(charge_numbers)`. Each entry can be a scalar or a strict
+            M_N x M_N matrix (where M_N is the number of states in that sector).
 
         Returns
         -------
-        float or np.ndarray
-            A float if applied globally, or an N x N array blocking physically 
-            forbidden inter-sector transitions.
+        np.ndarray
+            An N_tot x N_tot block-diagonal matrix representing base intra-sector
+            relaxation transitions, with diagonal and inter-sector elements zeroed.
         """
+        N_total = sum(len(levels) for levels in self.states_dict.values())
+        base_gamma_rel = np.zeros((N_total, N_total), dtype=float)
+
+        num_sectors = len(self.charge_numbers)
+
         # Scenario 1: A global scalar
         if isinstance(gamma_rel, (int, float)):
-            return float(gamma_rel)
-            
-        # Scenario 2: Parallel lists mapped to charge sectors
-        if not isinstance(gamma_rel, list):
-            raise ValueError("gamma_rel must be a global float or a list matching the length of charge_numbers.")
-            
-        if len(gamma_rel) != len(self.charge_numbers):
-            raise ValueError(f"List of specific relaxation rates must have exactly {len(self.charge_numbers)} entries to match charge_numbers.")
+            gamma_rel_global = float(gamma_rel)
+            idx = 0
+            for s in range(num_sectors):
+                n_curr = self.charge_numbers[s]
+                m_curr = len(self.states_dict[n_curr])
 
-        # Calculate total N to initialize the global matrix
-        N_total = sum(len(levels) for levels in self.states_dict.values())
-        rel_matrix = np.zeros((N_total, N_total), dtype=float)
+                base_gamma_rel[idx:idx+m_curr, idx:idx+m_curr] = gamma_rel_global
+                idx += m_curr
+
+        # Scenario 2: Parallel list mapping charge sectors
+        elif isinstance(gamma_rel, list):
+            if len(gamma_rel) != num_sectors:
+                raise ValueError(
+                    f"List of sector-specific relaxation rates must have length {num_sectors} "
+                    f"(matching charge_numbers)."
+                )
+
+            idx = 0
+            for s, gamma_rel_val in enumerate(gamma_rel):
+                n_curr = self.charge_numbers[s]
+                m_curr = len(self.states_dict[n_curr])
+
+                if isinstance(gamma_rel_val, (int, float)):
+                    block = np.full((m_curr, m_curr), float(gamma_rel_val))
+                else:
+                    block = np.array(gamma_rel_val, dtype=float)
+                    if block.shape != (m_curr, m_curr):
+                        raise ValueError(
+                            f"gamma_rel matrix for charge state N={n_curr} "
+                            f"must be of shape ({m_curr}, {m_curr})."
+                        )
+
+                base_gamma_rel[idx:idx+m_curr, idx:idx+m_curr] = block
+                idx += m_curr
+        else:
+            raise ValueError(
+                "gamma_rel must be a global float, or a list mapping specific charge sectors."
+            )
+
+        np.fill_diagonal(base_gamma_rel, 0.0)
         
-        idx = 0
-        for n, provided_rel in zip(self.charge_numbers, gamma_rel):
-            num_states = len(self.states_dict[n])
-            
-            if isinstance(provided_rel, (int, float)):
-                # Uniform relaxation scalar for this specific sector
-                block = np.full((num_states, num_states), float(provided_rel))
-            else:
-                # State-specific relaxation matrix for this sector
-                block = np.array(provided_rel, dtype=float)
-                if block.shape != (num_states, num_states):
-                    raise ValueError(
-                        f"gamma_rel block for charge state N={n} must be a square "
-                        f"matrix of shape ({num_states}, {num_states})."
-                    )
-            
-            # Insert the block into the global matrix
-            rel_matrix[idx:idx+num_states, idx:idx+num_states] = block
-            idx += num_states
-            
-        return rel_matrix
+        return base_gamma_rel
 
 
 class DerivedParameters(BaseParameters):
